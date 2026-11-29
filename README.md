@@ -99,6 +99,16 @@ After changing anything that talks to YouTube, repeat these manual tests, signed
 5. **Remove and Undo.** Click the trash button on the third video. Check the row turns into a **Removed** bar, then click **Undo** and reload: the video should be back in third place. Remove it again and reload: only that video should be gone.
 6. **Move to top and bottom.** Click move to top on the fifth video: it should jump to the top. Click move to bottom on the sixth: it should leave the page. Reload: the fifth should be first and the sixth last. With `debug` on, a line saying YouTube refused a one-step move to the bottom means the slower fallback is in use.
 
+## Packaging for the Chrome Web Store
+
+```sh
+scripts/pack.sh
+```
+
+This runs the tests, then builds `watch-later-tools-<version>.zip` with only `manifest.json`, `src/` and `icons/`. Upload that zip in the [Chrome Developer Dashboard](https://chrome.google.com/webstore/devconsole). For an update, raise `version` in `manifest.json` first: the store refuses a version it already has.
+
+The icons are drawn by `scripts/make-icons.js`, to match the purple clock mark in `src/indicator.js`. After changing the look, run `node scripts/make-icons.js` and commit the new PNGs.
+
 ## If something fails
 
 ### If reading fails
