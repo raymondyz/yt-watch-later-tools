@@ -321,8 +321,8 @@
     if (!core.isEditSuccess(json)) throw new EditRejectedError('YouTube did not confirm the removal.');
   }
 
-  // The thumbnail button's removal from Watch later. Retrying is safe: a
-  // second try can only find the video already gone.
+  // The Watch later buttons' removal, on thumbnails and under a playing
+  // video. Retrying is safe: a second try can only find the video already gone.
   async function removeFromWatchLater(videoId, { signal } = {}) {
     const actions = [{ action: IT.removeByVideoIdAction, [IT.removedVideoField]: videoId }];
     core.assertWatchLaterRemove(IT.watchLaterId, actions);

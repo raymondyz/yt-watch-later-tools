@@ -1,7 +1,8 @@
-// How thumbnails show Watch later: the mark on a video that is saved, and the
-// button that saves or removes one, shown on hover. This file is the only
-// place that decides their look: change an icon, color, size or corner here,
-// and every thumbnail on YouTube follows. badges.js and quicksave.js only
+// How YouTube's pages show Watch later: the mark on the thumbnail of a video
+// that is saved, the button that saves or removes one, shown on hover, and
+// the same button under a playing video. This file is the only place that
+// decides their look: change an icon, color, size or corner here, and every
+// thumbnail on YouTube follows. badges.js, quicksave.js and actionrow.js only
 // decide where they appear, and add or remove what this file makes.
 (function (root) {
   const ns = root.__wlTools;
@@ -9,6 +10,7 @@
 
   const BRAND = 'Watch Later Tools';
   const PURPLE = '#5b3df5';
+  const PURPLE_HOVER = '#4a2ee0';
   const DARK = 'rgba(0, 0, 0, 0.6)';
   const RED = '#c5221f';
 
@@ -67,6 +69,14 @@
     svg { width: 60%; height: 60%; fill: currentColor; }
   `;
 
+  // A state with its own icon under the pointer, such as the cross on a saved
+  // video, shows that icon instead while it is pointed at.
+  const HOVER_ICON = `
+    .on-hover { display: none; }
+    button:hover .on-hover { display: block; }
+    button:hover .off-hover:not(:only-child) { display: none; }
+  `;
+
   // The button. For a video that isn't saved, it is a dark see-through circle
   // like YouTube's own hover buttons, turning purple under the pointer. For a
   // saved one, it looks exactly like the mark it covers, and shows a cross
@@ -81,9 +91,56 @@
     button[data-state='remove']:hover { background: ${DARK}; }
     button[data-state='busy'] { cursor: progress; opacity: 0.7; }
     button[data-state='failed'] { background: ${RED}; }
-    .on-hover { display: none; }
-    button:hover .on-hover { display: block; }
-    button:hover .off-hover:not(:only-child) { display: none; }
+    ${HOVER_ICON}
+  `;
+
+  // The button under a playing video, after YouTube's like, share and save
+  // buttons: their size and shape, but in the extension's purple, so it reads
+  // as the extension's. For a video that isn't saved, it is a pale circle with
+  // a purple icon, following YouTube's light or dark theme. For a saved one,
+  // it is filled purple with a clock, like the mark on thumbnails, and shows a
+  // cross under the pointer, since a click then removes the video.
+  // `--wlt-shift` lines it up with YouTube's buttons; actionrow.js sets it.
+  const ROW_BUTTON_STYLES = `
+    :host { all: initial; display: flex; flex: none; align-items: center; }
+    :host([hidden]) { display: none; }
+    button {
+      --soft: #efebff;
+      --soft-hover: #e2dbff;
+      --accent: ${PURPLE};
+      --focus: #0f0f0f;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-sizing: border-box;
+      width: 40px;
+      height: 40px;
+      margin: 0 0 0 8px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: var(--soft);
+      color: var(--accent);
+      cursor: pointer;
+      translate: 0 var(--wlt-shift, 0px);
+    }
+    :host-context(html[dark]) button {
+      --soft: #2f2a4a;
+      --soft-hover: #3b3460;
+      --accent: #a594ff;
+      --focus: #f1f1f1;
+    }
+    /* The icons change under the pointer, so the pointer is always on the
+       button itself: Chrome loses track of a pointer whose element is replaced. */
+    svg { width: 24px; height: 24px; fill: currentColor; pointer-events: none; }
+    button:hover { background: var(--soft-hover); }
+    button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+    button[data-state='remove'], button[data-state='done'] { background: ${PURPLE}; color: #ffffff; }
+    button[data-state='remove']:hover { background: ${PURPLE_HOVER}; }
+    button[data-state='busy'] { cursor: progress; opacity: 0.7; }
+    button[data-state='busy']:hover { background: var(--soft); }
+    button[data-state='failed'] { background: ${RED}; color: #ffffff; }
+    ${HOVER_ICON}
   `;
 
   // Per state: the icon, the icon under the pointer if it changes, and what
@@ -122,18 +179,11 @@
     return host;
   }
 
-  // A new button. `onPress` runs when it is clicked; show(state, message)
-  // switches it between 'save', 'remove', 'busy', 'done' and 'failed'.
-  function createSaveButton(onPress) {
-    const { host, shadow } = shadowHost('wlt-save-button', BUTTON_STYLES);
+  // A button inside `host`, with show(state, message) to switch it between
+  // 'save', 'remove', 'busy', 'done' and 'failed'.
+  function stateButton(host, shadow, onPress) {
     const button = el('button', { type: 'button' });
     shadow.append(button);
-    for (const type of CONTAINED_EVENTS) {
-      host.addEventListener(type, (event) => {
-        event.stopPropagation();
-        if (type === 'click' || type === 'auxclick') event.preventDefault();
-      });
-    }
     button.addEventListener('click', () => onPress());
     function show(state, message = '') {
       if (button.dataset.state === state && button.dataset.message === message) return;
@@ -152,5 +202,25 @@
     return { host, show };
   }
 
-  ns.indicator = { createMark, createSaveButton };
+  // A new button for a thumbnail. `onPress` runs when it is clicked.
+  function createSaveButton(onPress) {
+    const { host, shadow } = shadowHost('wlt-save-button', BUTTON_STYLES);
+    for (const type of CONTAINED_EVENTS) {
+      host.addEventListener(type, (event) => {
+        event.stopPropagation();
+        if (type === 'click' || type === 'auxclick') event.preventDefault();
+      });
+    }
+    return stateButton(host, shadow, onPress);
+  }
+
+  // A new button for the row under a playing video. `onPress` runs when it
+  // is clicked. Its clicks stop at it, so YouTube's row never sees them.
+  function createRowButton(onPress) {
+    const { host, shadow } = shadowHost('wlt-row-save-button', ROW_BUTTON_STYLES);
+    host.addEventListener('click', (event) => event.stopPropagation());
+    return stateButton(host, shadow, onPress);
+  }
+
+  ns.indicator = { createMark, createSaveButton, createRowButton };
 })(globalThis);

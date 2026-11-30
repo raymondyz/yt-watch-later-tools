@@ -21,6 +21,7 @@
       "src/indicator.js",
       "src/badges.js",
       "src/quicksave.js",
+      "src/actionrow.js",
       "src/main.js"
     ],
     "world": "MAIN",

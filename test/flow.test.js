@@ -238,6 +238,14 @@ function load(server, options = {}) {
     },
     show: (state) => rowViews.push(state)
   };
+  // Stand in for indicator.js and actionrow.js, which need a real page, and
+  // record what main.js hands the button under a playing video.
+  sandbox.__wlTools.indicator = { createRowButton: () => ({}) };
+  sandbox.__wlTools.actionRow = {
+    mount(source) {
+      sandbox.__wlTools.actionRow.source = source;
+    }
+  };
   vm.runInContext(fs.readFileSync(path.join(SRC, 'main.js'), 'utf8'), context);
   return {
     api: sandbox.__wlTools,
@@ -253,6 +261,7 @@ function load(server, options = {}) {
     handlers: () => sandbox.__wlTools.ui.handlers,
     rowViews,
     rowHandlers: () => sandbox.__wlTools.rows.handlers,
+    actionRow: () => sandbox.__wlTools.actionRow.source,
     // The page's fetch, as YouTube's own code calls it.
     pageFetch: (input, init) => sandbox.fetch(input, init),
     // Stands in for another tab writing to localStorage.
@@ -1479,6 +1488,27 @@ describe('saved videos', () => {
     assert.deepEqual(cache.entries[0], ['s0', 'v-s0']);
   });
 
+  it('says when the list is known, even when Watch later is empty', async () => {
+    const server = createServer([]);
+    const env = load(server, { savedMarks: true });
+    const saved = env.api.watchLater;
+    assert.equal(saved.isKnown(), false);
+    let changes = 0;
+    saved.subscribe(() => {
+      changes += 1;
+    });
+    await waitFor(() => saved.isKnown());
+    assert.equal(changes, 1);
+    assert.equal(saved.size(), 0);
+    // A cached list is known at once.
+    const cachedEnv = load(createServer(ids(3)), { savedMarks: true, storage: cached([['s0', 'v-s0']]) });
+    assert.equal(cachedEnv.api.watchLater.isKnown(), true);
+    // Signed out, it never is.
+    const signedOut = load(createServer(ids(3)), { savedMarks: true, signedIn: false, storage: cached([['s0', 'v-s0']]) });
+    await settle();
+    assert.equal(signedOut.api.watchLater.isKnown(), false);
+  });
+
   it('sends nothing and marks nothing when signed out', async () => {
     const server = createServer(ids(6));
     const env = load(server, { savedMarks: true, signedIn: false, storage: cached([['s0', 'v-s0']]) });
@@ -1677,6 +1707,25 @@ describe('saved videos', () => {
     await env.api.saveToWatchLater('v-fresh');
     assert.deepEqual(sent.slice(before).map((body) => body.actions[0].action), ['ACTION_ADD_VIDEO']);
     assert.deepEqual(env.errors, []);
+  });
+
+  it('gives the button under a playing video the same list, save and removal as the thumbnail button', async () => {
+    const server = createServer(ids(6));
+    const env = load(server, { savedMarks: true, href: 'https://www.youtube.com/watch?v=v-s3' });
+    const source = env.actionRow();
+    assert.equal(source.saved, env.api.watchLater);
+    assert.equal(source.save, env.api.saveToWatchLater);
+    assert.equal(source.remove, env.api.removeFromWatchLater);
+    assert.equal(source.canSave(), true);
+    await waitFor(() => source.saved.has('v-s3'));
+    // Removing and saving again puts the video back where it was.
+    await source.remove('v-s3');
+    await waitFor(() => !source.saved.has('v-s3'));
+    await source.save('v-s3');
+    assert.deepEqual(server.order.map(server.videoIdOf), ids(6).map((id) => `v-${id}`));
+    assert.deepEqual(env.errors, []);
+    // Signed out, it can't save.
+    assert.equal(load(createServer(ids(3)), { savedMarks: true, signedIn: false }).actionRow().canSave(), false);
   });
 
   it('refuses to remove from Watch later anything but one video by its id', async () => {

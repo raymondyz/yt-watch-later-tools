@@ -45,12 +45,21 @@
     }
   }
 
-  // Replaces the list and tells listeners, but only if anything changed.
-  function setEntries(next) {
+  // Whether the list has been read, by this tab or another. Until then, a
+  // video missing from it may still be saved.
+  function isKnown() {
+    return savedAt > 0;
+  }
+
+  // Replaces the list and tells listeners, but only if anything changed:
+  // a video, or, with `at`, whether the list is known.
+  function setEntries(next, at = savedAt) {
     const nextIds = new Set(next.values());
-    const changed = nextIds.size !== videoIds.size || [...nextIds].some((id) => !videoIds.has(id));
+    const changed = nextIds.size !== videoIds.size || [...nextIds].some((id) => !videoIds.has(id))
+      || (at > 0) !== isKnown();
     entries = next;
     videoIds = nextIds;
+    savedAt = at;
     if (changed) notify();
   }
 
@@ -78,21 +87,18 @@
     const usable = cached?.version === 1 && cached.account === account()
       && Array.isArray(cached.entries) && typeof cached.savedAt === 'number';
     if (!usable) return false;
-    savedAt = cached.savedAt;
-    setEntries(new Map(cached.entries.filter((pair) => Array.isArray(pair) && pair.length === 2)));
+    setEntries(new Map(cached.entries.filter((pair) => Array.isArray(pair) && pair.length === 2)), cached.savedAt);
     return true;
   }
 
   function forget() {
-    savedAt = 0;
-    setEntries(new Map());
+    setEntries(new Map(), 0);
   }
 
   async function readAll() {
     const since = Date.now();
     const { items } = await it.readPlaylist(WATCH_LATER);
-    savedAt = Date.now();
-    setEntries(new Map(items.map((item) => [item.setVideoId, item.videoId])));
+    setEntries(new Map(items.map((item) => [item.setVideoId, item.videoId])), Date.now());
     save();
     log(`Read ${items.length} Watch later videos for the thumbnail marks in ${((savedAt - since) / 1000).toFixed(1)} s.`);
   }
@@ -219,5 +225,5 @@
     refreshIfStale();
   }
 
-  ns.watchLater = { start, has, size, placeOf, subscribe, refresh };
+  ns.watchLater = { start, isKnown, has, size, placeOf, subscribe, refresh };
 })(globalThis);

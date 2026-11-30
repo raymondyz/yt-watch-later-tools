@@ -1,13 +1,16 @@
 // Wiring: runs, cancel, restore, the row buttons, the marks and save button
-// on thumbnails, navigation detection, and the console API.
+// on thumbnails, the save button under a playing video, navigation
+// detection, and the console API.
 //
 // Safety rules this file keeps:
 // - Shuffles and restores only ever send moves (checked in
 //   innertube.editPlaylist), so they can never remove a video. Stopping at
 //   any point leaves every video in the playlist.
-// - The only removal is the Remove button's: one entry per click, picked by
-//   a setVideoId from the extension's own read, never guessed. Undo adds the
-//   video back. The move-to-top and move-to-bottom buttons only send moves.
+// - The Remove button removes one entry per click, picked by a setVideoId
+//   from the extension's own read, never guessed. Undo adds the video back.
+//   The Watch later buttons, on thumbnails and under a playing video, remove
+//   only from Watch later, one video by its id. The move-to-top and
+//   move-to-bottom buttons only send moves.
 // - Nothing changes until a backup has been saved and read back.
 // - One run at a time across every YouTube tab (Web Locks).
 // - A run that starts changing a playlist is recorded until it finishes, so a
@@ -788,11 +791,12 @@
     }
   }
 
-  // The button on thumbnails saves a video, or removes a saved one. A removal
-  // remembers where the video was, so saving it again from a thumbnail puts
-  // it back in that place: a slip costs nothing. videoId -> the setVideoId of
-  // the entry before it, or null when it was first.
-  const removedFromThumbnail = new Map();
+  // The Watch later buttons, on thumbnails and under a playing video, save a
+  // video, or remove a saved one. A removal remembers where the video was, so
+  // saving it again from either button puts it back in that place: a slip
+  // costs nothing. videoId -> the setVideoId of the entry before it, or null
+  // when it was first.
+  const removedByButton = new Map();
 
   // Sent once, like Undo, so a lost answer can't save a video twice. The
   // marks follow through the edit watcher.
@@ -804,8 +808,8 @@
     } catch (err) {
       throw rowError(err, 'Not saved.');
     }
-    const after = removedFromThumbnail.get(videoId);
-    removedFromThumbnail.delete(videoId);
+    const after = removedByButton.get(videoId);
+    removedByButton.delete(videoId);
     if (after === undefined || !setVideoId) return;
     const actions = [core.toAction({ setVideoId, after })];
     const known = new Set([setVideoId, after].filter(Boolean));
@@ -825,7 +829,7 @@
     } catch (err) {
       throw rowError(err, 'Not removed.');
     }
-    if (after !== undefined) removedFromThumbnail.set(videoId, after);
+    if (after !== undefined) removedByButton.set(videoId, after);
   }
 
   // The playlist whose videos this page lists: a playlist page, or a video
@@ -949,7 +953,8 @@
   });
 
   // On thumbnails everywhere but Watch later itself: a mark on saved videos,
-  // and a button to save the one under the pointer.
+  // and a button to save the one under the pointer. Under a playing video, the
+  // same button beside YouTube's own.
   ns.watchLater?.start();
   const { watchLater, thumbnails, indicator } = ns;
   if (watchLater && thumbnails && indicator) {
@@ -962,6 +967,15 @@
       save: saveToWatchLater,
       remove: removeFromWatchLater,
       skipList: WATCH_LATER
+    });
+  }
+  if (watchLater && indicator) {
+    ns.actionRow?.mount({
+      saved: watchLater,
+      createButton: indicator.createRowButton,
+      canSave: it.isSignedIn,
+      save: saveToWatchLater,
+      remove: removeFromWatchLater
     });
   }
 

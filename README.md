@@ -9,6 +9,7 @@ Tools so far:
 - **Row buttons:** purple buttons on every video of a playlist you can edit: **move to top** and **move to bottom**, stacked, and **remove**, each one click instead of going through YouTube's ⋮ menu. Moved videos jump to their new place on the page, with no reload. The remove button is also in the playlist panel beside a playing video, and a removal can be undone.
 - **Saved marks:** a purple clock on the thumbnail of every video that's in your Watch later, everywhere YouTube shows one, so you can tell at a glance what you've already saved.
 - **Save button on hover:** point at a thumbnail, and a button in its corner saves the video to Watch later, or removes it if it's already there.
+- **Save button under a video:** the same in the row of like, share and save buttons under the video you're watching.
 
 ## Install
 
@@ -57,7 +58,18 @@ Point at a thumbnail, and a round button appears in its top left corner, the sam
 
 It works on the same thumbnails as the marks, stays on top when YouTube starts playing a preview, and doesn't stop the preview. It doesn't appear on Watch later's own rows, or on thumbnails that already show YouTube's own Watch later button on hover, such as some channel pages, so a thumbnail never gets two. If YouTube refuses, the button turns red and its tooltip says why. A save is sent only once, so a lost answer can't save a video twice. A removal names just that one video, which Watch later holds only once.
 
-To change how the mark or the save button looks, edit `src/indicator.js`. It's the only file that decides their look: icons, colors, sizes and corner.
+### Saving and removing the video you're watching
+
+Under the video you're watching, after YouTube's like, share, save and ⋮ buttons, there's a round purple button the same size as theirs.
+
+- **Not saved yet:** the button is pale, with a purple clock and a plus. Click it to save the video: it shows a check while you point at it, then turns solid purple with a clock, like the mark on thumbnails.
+- **Already saved:** the button is solid purple with a clock, and shows a cross when you point at it. Click it to remove the video from Watch later. Clicking it again puts the video back in the place it was removed from.
+
+It follows saves made any other way, such as YouTube's own Save menu or the thumbnail button. It appears once the extension has read your Watch later, so it never shows a saved video as unsaved. If YouTube refuses, the button turns red and its tooltip says why.
+
+It sits after YouTube's buttons rather than among them, because that's where YouTube makes room for it: when the row runs short of space, YouTube moves its own less used buttons, such as Save, into ⋮. In a window too narrow even for that, the button steps aside until there's room, so YouTube's own buttons always stay in view.
+
+To change how the mark or the save buttons look, edit `src/indicator.js`. It's the only file that decides their look: icons, colors, sizes and corner.
 
 The button lives in YouTube's header while you are on a playlist. If you browse elsewhere during a run, or YouTube's header can't be found, a floating button at the bottom right takes its place, so progress and **Stop** are always one click away.
 
@@ -67,7 +79,7 @@ Losing a video is treated as unacceptable, and losing the order as something to 
 
 - **Shuffles and restores can't remove videos.** They only ever send "move this video after that one". A check runs right before every request and refuses anything else, so no bug or setting can make a shuffle or restore remove a video. Stopping, closing the tab, a crash or a network failure at any point leaves every video in the playlist.
 - **The move buttons only move.** They go through the same move-only check as shuffles.
-- **The thumbnail button removes only from Watch later, one video at a time.** It sends the same request as YouTube's own "Remove from Watch later", which names the video, and a check refuses it for any other playlist, where a video can be in twice.
+- **The save buttons, on thumbnails and under a video, remove only from Watch later, one video at a time.** They send the same request as YouTube's own "Remove from Watch later", which names the video, and a check refuses it for any other playlist, where a video can be in twice.
 - **The Remove button removes exactly one video: the one you clicked.** The row only supplies its video's ID, from its own link. The playlist entry to remove comes from the extension's own read of the playlist, and a check refuses any request that names more than one entry. If a video is in a playlist twice, the button refuses rather than guess which copy you meant. Undo is sent only once, so a lost answer can't add the video twice.
 - **Following YouTube's own saves only reads.** To see saves made with YouTube's buttons, the extension wraps the page's `fetch` and looks at playlist edits as they pass. It never changes a request or an answer, and anything that goes wrong in it is ignored, so YouTube's own request carries on as if the wrapper weren't there.
 - **Nothing changes without a backup.** The current order is saved and read back before the first move. If that fails, the shuffle doesn't start.
@@ -88,7 +100,7 @@ Run the automated tests:
 node --test test/
 ```
 
-`test/core.test.js` covers the pure logic. `test/flow.test.js` runs the real `innertube.js` and `main.js` against a simulated YouTube backend, covering retries, pause and resume, stop, verify and repair, restore, the panel's wiring, the row buttons' requests and Undo, and the list of saved videos behind the thumbnail marks. It also covers the safety cases: several tabs, closed tabs, requests that never answer, repeated clicks and bad settings. One randomized test throws failures at runs and checks that no video is ever lost; run `CHAOS_SEEDS=1000 node --test test/` for a longer search. `ui.js` and `rows.js` need a real page, so check them by hand: the button should appear under **Play all** in both the wide sidebar header and the narrow top header, and each video should have the stacked move buttons and a trash button just left of its ⋮ menu.
+`test/core.test.js` covers the pure logic. `test/flow.test.js` runs the real `innertube.js` and `main.js` against a simulated YouTube backend, covering retries, pause and resume, stop, verify and repair, restore, the panel's wiring, the row buttons' requests and Undo, and the list of saved videos behind the thumbnail marks. It also covers the safety cases: several tabs, closed tabs, requests that never answer, repeated clicks and bad settings. One randomized test throws failures at runs and checks that no video is ever lost; run `CHAOS_SEEDS=1000 node --test test/` for a longer search. `ui.js`, `rows.js` and `actionrow.js` need a real page, so check them by hand: the button should appear under **Play all** in both the wide sidebar header and the narrow top header, each video should have the stacked move buttons and a trash button just left of its ⋮ menu, and the save button under a playing video should sit just after YouTube's ⋮, level with YouTube's buttons.
 
 After changing anything that talks to YouTube, repeat these manual tests, signed in, on a throwaway playlist of about 10 videos before using Watch Later:
 
@@ -98,6 +110,7 @@ After changing anything that talks to YouTube, repeat these manual tests, signed
 4. **Stop midway.** Run `Object.assign(__wlTools.config, { batchSize: 1, delayMs: 1500 })` to slow it down, shuffle from the panel, then click **Stop**. Reload, check nothing is missing, and restore.
 5. **Remove and Undo.** Click the trash button on the third video. Check the row turns into a **Removed** bar, then click **Undo** and reload: the video should be back in third place. Remove it again and reload: only that video should be gone.
 6. **Move to top and bottom.** Click move to top on the fifth video: it should jump to the top. Click move to bottom on the sixth: it should leave the page. Reload: the fifth should be first and the sixth last. With `debug` on, a line saying YouTube refused a one-step move to the bottom means the slower fallback is in use.
+7. **Save button under a video.** Play a video that's in Watch later, but not at its end. Click the purple button after the ⋮ under the video: it should turn pale. In another tab, Watch later should no longer have the video. Click the button again, and reload that tab: the video should be back in its old place.
 
 ## Packaging for the Chrome Web Store
 
@@ -147,6 +160,7 @@ Checked on 2026-11-06 against client version `2.20261030.02.00`, without signing
 | Moving rows on the page | Confirmed in Chromium | After a move, the row's element is moved within YouTube's list. YouTube then still loaded the rest of a 182-video playlist correctly, on 2026-11-07. |
 | Save button on hover | Confirmed in Chromium, **not yet signed in** | Driven with real mouse input on live search, watch and channel pages, with Watch later answered by a mock, on 2026-11-08: it appears in the right corner, stays on top of YouTube's playing preview without ending it, saves exactly the pointed-at video with one request and no navigation (Shorts too), shows a refusal, and stays away from saved videos and from thumbnails with YouTube's own Watch later button. |
 | Marks on saved videos | Confirmed in Chromium, **not yet signed in** | Driven on live search, watch, channel and playlist pages with Watch later answered by a mock, on 2026-11-08: the right thumbnails marked in every list, Shorts and the in-player suggestions included, mixes left out, and marks following saves and removals sent the way YouTube's buttons send them, in the same tab and in another. YouTube's own requests go through `window.fetch` even when it is wrapped after the page loads, which is what lets the extension see your saves. |
+| Save button under a video | Confirmed in Chromium, **not yet signed in** | Driven on live watch pages with Watch later answered by a mock, on 2026-11-29: it sits after YouTube's ⋮, level with YouTube's buttons. At 1000 px YouTube moved its own Save into ⋮ to make room. At 600 px, where nothing more could move, the button stepped aside, and it came back in the narrower layout that puts the buttons on a line of their own. Saving, removing, saving again into the old place, a refusal, moving on to another video, and a save sent by the page itself all showed correctly, in both themes. |
 | Move to bottom | **Not yet confirmed** | YouTube's web client has no request for it. The button first sends `ACTION_MOVE_VIDEO_BEFORE` with no successor named, which is how YouTube Music's client moves a video to the end. If YouTube refuses that, it reads the whole playlist and moves the video after the last one, and keeps doing that until the page reloads. Both paths pass in Chromium against a mock. |
 | Remove and add actions | Confirmed in client code | `ACTION_REMOVE_VIDEO` with `setVideoId`, and `ACTION_ADD_VIDEO` with `addedVideoId`. An add's answer names the new entry in `playlistEditResults[].playlistEditVideoAddedResultData`. |
 | Remove button and Undo | Confirmed in Chromium, **not yet signed in** | Driven on a live public playlist page and its watch page with the playlist requests answered by a mock, on 2026-11-07: placement and centering on the ⋮ in both window widths, the watch page panel (`ytd-playlist-panel-video-renderer`, shown on hover), one request per click, undo back to the same place, failure messages, dark theme. Signed out, YouTube draws playlist page rows as `yt-lockup-view-model`. Your own playlists may still use `ytd-playlist-video-renderer`, which is supported but has only been checked in code. |
@@ -159,6 +173,7 @@ Checked on 2026-11-06 against client version `2.20261030.02.00`, without signing
 - Files in `fixtures/` are picked up by the tests automatically: `initial_data.json` and `browse_continuation.response.json`.
 - The header button is placed after YouTube's visible action row, found by the selectors in the `YOUTUBE_DOM` block at the top of `src/ui.js`. If a redesign breaks them, the floating button appears instead after 3 seconds, so everything keeps working until the selector is updated.
 - The marks and the save button find thumbnails with the selectors in the `YOUTUBE_THUMBNAILS` block at the top of `src/thumbnails.js`. If YouTube adds a new kind of thumbnail, add its element there. The same file names YouTube's hover preview (`PREVIEW`) and its own Watch later hover button (`OWN_SAVE_BUTTON`).
+- The save button under a playing video finds YouTube's row of buttons with the selectors in the `YOUTUBE_ACTIONS` block at the top of `src/actionrow.js`. If a redesign breaks them, the button simply doesn't appear; nothing else is affected.
 - The Remove buttons find rows and YouTube's ⋮ menu with the selectors in the `YOUTUBE_ROWS` block at the top of `src/rows.js`, one entry per kind of row. Each button is lined up with the ⋮ by measuring both, so a layout change moves it along. If a redesign breaks the selectors, the buttons simply don't appear; nothing else is affected.
 - Storage keys and the `wls:config` setting keep the extension's original `wls` prefix, so backups and settings saved before the rename to Watch Later Tools stay readable. Don't rename them without migrating.
 
