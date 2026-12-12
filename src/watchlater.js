@@ -104,11 +104,13 @@
   }
 
   // Reads Watch later again. Another tab already doing so is enough.
+  // Offline, the cached list stays as it is until the connection is back.
   function refresh() {
     if (!it.isSignedIn()) {
       forget();
       return Promise.resolve();
     }
+    if (it.isOffline()) return Promise.resolve();
     refreshing ??= (async () => {
       try {
         const locks = root.navigator?.locks;
@@ -221,6 +223,8 @@
       if (event.key === CACHE_KEY) load();
     });
     document.addEventListener('visibilitychange', refreshIfStale);
+    // Catches up on reads skipped while offline.
+    root.addEventListener('online', refreshIfStale);
     setInterval(refreshIfStale, CHECK_EVERY_MS);
     refreshIfStale();
   }

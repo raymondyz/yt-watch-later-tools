@@ -77,6 +77,26 @@
     }
   }
 
+  // The browser has no connection, so the request was never sent, or was cut
+  // off on the way. Still a network error, so a run pauses on it.
+  class OfflineError extends NetworkError {
+    constructor() {
+      super('offline');
+      this.name = 'OfflineError';
+      this.message = 'You\'re offline';
+    }
+  }
+
+  // Only a false is trusted: true can still mean a network that reaches
+  // nothing, such as a plane's Wi-Fi before signing in to it.
+  function isOffline() {
+    return root.navigator?.onLine === false;
+  }
+
+  function isNetworkError(err) {
+    return err instanceof NetworkError;
+  }
+
   class EditRejectedError extends Error {
     constructor(message = 'YouTube did not confirm the move.') {
       super(message);
@@ -195,6 +215,8 @@
   }
 
   async function innertubePost(path, body, signal) {
+    // Offline, fetch can only fail, so nothing is sent.
+    if (isOffline()) throw new OfflineError();
     const request = {
       method: 'POST',
       credentials: 'same-origin',
@@ -208,6 +230,7 @@
       return await res.json();
     } catch (err) {
       if (err instanceof HttpError || signal?.aborted) throw err;
+      if (isOffline()) throw new OfflineError();
       const timedOut = err?.name === 'TimeoutError';
       throw new NetworkError(timedOut ? `no answer within ${CONFIG.requestTimeoutMs / 1000} s` : err.message);
     }
@@ -215,6 +238,7 @@
 
   // Retries network errors, 5xx and 429 with backoff, and 401/403 once (each
   // attempt rebuilds the auth header). Anything else is the caller's to handle.
+  // Offline, it gives up at once: every retry would wait, then fail the same.
   // `guard` runs before every attempt and may throw to stop the run. Pass
   // `retryTransient: false` for a request that must not be sent twice.
   async function withRetries(send, { guard = () => {}, signal, retryTransient = true } = {}) {
@@ -233,7 +257,9 @@
           authRetried = true;
           continue;
         }
-        if (!retryTransient || !isTransient(err) || failures >= CONFIG.maxRetries) throw err;
+        if (!retryTransient || !isTransient(err) || err instanceof OfflineError || failures >= CONFIG.maxRetries) {
+          throw err;
+        }
         await sleep(1000 * 2 ** failures, signal);
         failures += 1;
       }
@@ -301,6 +327,8 @@
   async function editPlaylist(playlistId, actions, { signal, known = null } = {}) {
     core.assertMoveOnly(actions, known);
     if (CONFIG.transport === 'ytAction') {
+      // It gets no answer, so offline its moves would be lost unnoticed.
+      if (isOffline()) throw new OfflineError();
       sendViaYtAction(playlistId, actions);
       return;
     }
@@ -411,6 +439,8 @@
     isTransient,
     isAuthFailure,
     isRejection,
+    isNetworkError,
+    isOffline,
     sleep,
     requestGap,
     readSession,

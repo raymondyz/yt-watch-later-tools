@@ -22,15 +22,29 @@
   const PLACE_EVERY_MS = 500;
 
   const SVG_NS = 'http://www.w3.org/2000/svg';
-  // Material icons. The puzzle piece is the usual sign for "an extension".
-  const EXTENSION_ICON = 'M20.5 11H19V7c0-1.1-.9-2-2-2h-4V3.5C13 2.12 11.88 1 10.5 1S8 2.12 8 3.5V5H4c-1.1 0-1.99.9-1.99 '
-    + '2v3.8H3.5c1.49 0 2.7 1.21 2.7 2.7s-1.21 2.7-2.7 2.7H2V20c0 1.1.9 2 2 2h3.8v-1.5c0-1.49 1.21-2.7 2.7-2.7 1.49 0 '
-    + '2.7 1.21 2.7 2.7V22H17c1.1 0 2-.9 2-2v-4h1.5c1.38 0 2.5-1.12 2.5-2.5S21.88 11 20.5 11z';
+  // Material icons, drawn in a 24-unit square. Each gives its `path` and its
+  // `ink`: the box its drawing fills, as [left, top, right, bottom], which is
+  // what path.getBBox() returns in a browser. icon() centers that box.
+  // The puzzle piece is the usual sign for "an extension".
+  const EXTENSION_ICON = Object.freeze({
+    path: 'M20.5 11H19V7c0-1.1-.9-2-2-2h-4V3.5C13 2.12 11.88 1 10.5 1S8 2.12 8 3.5V5H4c-1.1 0-1.99.9-1.99 '
+      + '2v3.8H3.5c1.49 0 2.7 1.21 2.7 2.7s-1.21 2.7-2.7 2.7H2V20c0 1.1.9 2 2 2h3.8v-1.5c0-1.49 1.21-2.7 2.7-2.7 '
+      + '1.49 0 2.7 1.21 2.7 2.7V22H17c1.1 0 2-.9 2-2v-4h1.5c1.38 0 2.5-1.12 2.5-2.5S21.88 11 20.5 11z',
+    ink: [2, 1, 23, 22]
+  });
   // "swap_vert", deliberately not the crossed arrows YouTube uses for shuffle play.
-  const REORDER_ICON = 'M16 17.01V10h-2v7.01h-3L15 21l4-3.99h-3zM9 3 5 6.99h3V14h2V6.99h3L9 3z';
-  const CHEVRON_ICON = 'M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z';
-  const CLOSE_ICON = 'M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 '
-    + '12 13.41 17.59 19 19 17.59 13.41 12z';
+  const REORDER_ICON = Object.freeze({
+    path: 'M16 17.01V10h-2v7.01h-3L15 21l4-3.99h-3zM9 3 5 6.99h3V14h2V6.99h3L9 3z',
+    ink: [5, 3, 19, 21]
+  });
+  const CHEVRON_ICON = Object.freeze({
+    path: 'M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z',
+    ink: [6, 8.59, 18, 16]
+  });
+  const CLOSE_ICON = Object.freeze({
+    path: 'M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
+    ink: [5, 5, 19, 19]
+  });
   const TOOLTIP = 'Watch Later Tools extension, not part of YouTube';
 
   const WORKING = new Set(['reading', 'running', 'verifying']);
@@ -230,9 +244,15 @@
     return node;
   }
 
-  function icon(pathData, className = '') {
+  // Puts the middle of the icon's drawing, not of its 24-unit square, in the
+  // middle of the element, so it looks centered in its button. Some drawings
+  // sit off the square's middle: the puzzle piece reaches its top and right
+  // edges, and the plus on "more_time" sticks out to the right. The view
+  // moves but keeps its size, so every icon stays at the same scale.
+  function icon({ path: pathData, ink }, className = '') {
+    const [left, top, right, bottom] = ink;
     const svg = document.createElementNS(SVG_NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('viewBox', `${(left + right) / 2 - 12} ${(top + bottom) / 2 - 12} 24 24`);
     svg.setAttribute('aria-hidden', 'true');
     if (className) svg.setAttribute('class', className);
     const path = document.createElementNS(SVG_NS, 'path');

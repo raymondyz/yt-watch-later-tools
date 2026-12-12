@@ -611,6 +611,8 @@
       added: new Map(),
       complete: false,
       reading: null,
+      // Its first read failed for want of a connection.
+      unreachable: false,
       abort: new AbortController()
     };
   }
@@ -674,6 +676,8 @@
   // Shown next to the row, so it says what happened in plain words.
   function rowError(err, failed) {
     if (err instanceof UserError) return err;
+    // A lost connection is expected, not a bug, so it isn't logged.
+    if (it.isNetworkError(err)) return new Error(`${failed} ${err.message}.${it.isOffline() ? '' : ' Try again.'}`);
     console.error('[wlt]', err);
     if (it.isAuthFailure(err) || (it.isRejection(err) && err.status)) {
       return new Error(`${failed} YouTube refused it (HTTP ${err.status}). Reload the page and try again.`);
@@ -845,9 +849,10 @@
 
   // Remove buttons show only where the first page of the playlist came with
   // setVideoIds, which YouTube includes only for playlists you can edit.
-  async function watchRemovals() {
+  // `again` reads the same playlist again, as when the connection is back.
+  async function watchRemovals({ again = false } = {}) {
     const playlistId = listedPlaylistId();
-    if (playlistId === entries.playlistId) return;
+    if (playlistId === entries.playlistId && !again) return;
     entries.abort.abort();
     const store = createEntries(playlistId);
     entries = store;
@@ -857,6 +862,7 @@
     try {
       removable = (await readEntries(store, false)).items.length > 0;
     } catch (err) {
+      store.unreachable = it.isNetworkError(err);
       log('No Remove buttons on this playlist:', err.message);
     }
     if (entries !== store) return;
@@ -914,6 +920,10 @@
     // Another tab saved a backup or finished a run.
     root.addEventListener('storage', (event) => {
       if (event.key === null || event.key.startsWith('wls:')) refreshView();
+    });
+    // A playlist opened while offline gets its Remove buttons once it can be read.
+    root.addEventListener('online', () => {
+      if (entries.unreachable) watchRemovals({ again: true });
     });
     setInterval(() => {
       if (pageKey() !== lastKey) onNavigate();

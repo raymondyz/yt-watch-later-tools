@@ -60,17 +60,21 @@
   const CONTINUATION = 'yt-continuation-item-view-model, ytd-continuation-item-renderer';
   const SCAN_EVERY_MS = 500;
   // Material "vertical_align_top", "vertical_align_bottom" and "delete".
+  // `ink` is the box each drawing fills, which icon() in ui.js centers.
   const ACTIONS = Object.freeze({
     top: Object.freeze({
-      icon: 'M8 11h3v10h2V11h3l-4-4-4 4zM4 3v2h16V3H4z',
+      icon: { path: 'M8 11h3v10h2V11h3l-4-4-4 4zM4 3v2h16V3H4z', ink: [4, 3, 20, 21] },
       label: (playlist) => `Move to the top of ${playlist}`
     }),
     bottom: Object.freeze({
-      icon: 'M16 13h-3V3h-2v10H8l4 4 4-4zM4 19v2h16v-2H4z',
+      icon: { path: 'M16 13h-3V3h-2v10H8l4 4 4-4zM4 19v2h16v-2H4z', ink: [4, 3, 20, 21] },
       label: (playlist) => `Move to the bottom of ${playlist}`
     }),
     remove: Object.freeze({
-      icon: 'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z',
+      icon: {
+        path: 'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z',
+        ink: [5, 3, 19, 21]
+      },
       label: (playlist) => `Remove from ${playlist}`
     })
   });

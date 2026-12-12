@@ -100,7 +100,7 @@ Run the automated tests:
 node --test test/
 ```
 
-`test/core.test.js` covers the pure logic. `test/flow.test.js` runs the real `innertube.js` and `main.js` against a simulated YouTube backend, covering retries, pause and resume, stop, verify and repair, restore, the panel's wiring, the row buttons' requests and Undo, and the list of saved videos behind the thumbnail marks. It also covers the safety cases: several tabs, closed tabs, requests that never answer, repeated clicks and bad settings. One randomized test throws failures at runs and checks that no video is ever lost; run `CHAOS_SEEDS=1000 node --test test/` for a longer search. `ui.js`, `rows.js` and `actionrow.js` need a real page, so check them by hand: the button should appear under **Play all** in both the wide sidebar header and the narrow top header, each video should have the stacked move buttons and a trash button just left of its ⋮ menu, and the save button under a playing video should sit just after YouTube's ⋮, level with YouTube's buttons.
+`test/core.test.js` covers the pure logic. `test/flow.test.js` runs the real `innertube.js` and `main.js` against a simulated YouTube backend, covering retries, pause and resume, stop, verify and repair, restore, the panel's wiring, the row buttons' requests and Undo, and the list of saved videos behind the thumbnail marks. It also covers going offline, and the safety cases: several tabs, closed tabs, requests that never answer, repeated clicks and bad settings. One randomized test throws failures at runs and checks that no video is ever lost; run `CHAOS_SEEDS=1000 node --test test/` for a longer search. `ui.js`, `rows.js` and `actionrow.js` need a real page, so check them by hand: the button should appear under **Play all** in both the wide sidebar header and the narrow top header, each video should have the stacked move buttons and a trash button just left of its ⋮ menu, and the save button under a playing video should sit just after YouTube's ⋮, level with YouTube's buttons.
 
 After changing anything that talks to YouTube, repeat these manual tests, signed in, on a throwaway playlist of about 10 videos before using Watch Later:
 
@@ -189,7 +189,7 @@ localStorage.setItem('wls:config', JSON.stringify({ debug: true }));
 | --- | --- | --- |
 | `delayMs` | `0` | Pause between requests, in milliseconds |
 | `batchSize` | `50` | Moves per request. If YouTube rejects a batch, the run halves the size and carries on. |
-| `maxRetries` | `3` | Retries for network errors, 5xx and 429 before pausing |
+| `maxRetries` | `3` | Retries for network errors, 5xx and 429 before pausing. None while offline. |
 | `requestTimeoutMs` | `30000` | How long to wait for YouTube before treating a request as a network error |
 | `transport` | `'fetch'` | Set to `'ytAction'` to let YouTube's own app send moves if auth keeps failing |
 | `authParts` | all three | Which `SAPISID*HASH` parts to send |
@@ -219,6 +219,7 @@ A run started from the console still opens the panel, and asks its question ther
 
 - **Keep the tab open until a run finishes.** It can be in the background.
 - **Hidden and unavailable videos are not moved.** YouTube's count includes deleted and private videos but doesn't list them, so the question before a shuffle says how many will stay where they are.
+- **Offline, nothing is sent.** With no connection, as on a plane, the save and Remove buttons say "You're offline" at once, a run pauses until you press Resume, and the marks on thumbnails keep showing your last known Watch later. Once you're back online, the extension reads Watch later again, and a playlist opened offline gets its Remove buttons.
 - **Console output is quiet by default.** Only real failures are logged, so Chrome's extension Errors page stays meaningful. Set `debug` to see progress, and how long reading, moving and checking each took.
 - **Reading takes about a third of a second per 100 videos.** YouTube serves 100 videos per page, and each page's link comes from the page before, so pages are read one after another.
 - **You can browse elsewhere on YouTube during a run.** The panel stays visible and keeps going.

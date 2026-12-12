@@ -149,9 +149,13 @@ function load(server, options = {}) {
     storage = new Map(),
     frozenClock,
     signedIn = true,
+    // Whether the browser has a connection, as navigator.onLine says.
+    online = true,
     // Also run watchlater.js, which reads Watch later in the background.
     savedMarks = false
   } = options;
+  let onLine = online;
+  const onlineListeners = new Set();
   if (Object.keys(config).length > 0) storage.set('wls:config', JSON.stringify(config));
   const views = [];
   const rowViews = [];
@@ -179,7 +183,12 @@ function load(server, options = {}) {
     },
     setInterval: () => 0,
     fetch: server.fetch,
-    navigator: locks ? { locks } : {},
+    navigator: {
+      ...(locks ? { locks } : {}),
+      get onLine() {
+        return onLine;
+      }
+    },
     confirm: () => confirmAnswer,
     location: url,
     CustomEvent: class {
@@ -211,6 +220,7 @@ function load(server, options = {}) {
     addEventListener(type, listener) {
       if (type === 'beforeunload') unloadListeners.add(listener);
       if (type === 'storage') storageListeners.add(listener);
+      if (type === 'online') onlineListeners.add(listener);
     },
     removeEventListener(type, listener) {
       if (type === 'beforeunload') unloadListeners.delete(listener);
@@ -264,6 +274,11 @@ function load(server, options = {}) {
     actionRow: () => sandbox.__wlTools.actionRow.source,
     // The page's fetch, as YouTube's own code calls it.
     pageFetch: (input, init) => sandbox.fetch(input, init),
+    // Stands in for the connection dropping or coming back.
+    setOnline(value) {
+      onLine = value;
+      if (value) for (const listener of onlineListeners) listener({ type: 'online' });
+    },
     // Stands in for another tab writing to localStorage.
     fireStorage: (key) => {
       for (const listener of storageListeners) listener({ key });
@@ -1746,6 +1761,114 @@ describe('saved videos', () => {
     assert.deepEqual(server.order, targetIds(result));
     assert.equal(env.api.watchLater.size(), 12);
     assert.deepEqual(env.errors, []);
+  });
+});
+
+describe('offline', () => {
+  const WATCH_PAGE = 'https://www.youtube.com/watch?v=v-new';
+  const MINUTE = 60 * 1000;
+
+  function cachedList(entries, age = 0) {
+    return new Map([['wls:saved', JSON.stringify({ version: 1, account: '0/', savedAt: Date.now() - age, entries })]]);
+  }
+
+  async function settle() {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+
+  it('fails a save or removal at once, sending nothing and logging nothing', async () => {
+    const server = createServer(ids(3));
+    const env = load(server, { savedMarks: true, online: false, href: WATCH_PAGE, storage: cachedList([['s0', 'v-s0']]) });
+    const source = env.actionRow();
+    await assert.rejects(source.save('v-new'), /^Error: Not saved\. You're offline\.$/);
+    await assert.rejects(source.remove('v-s0'), /^Error: Not removed\. You're offline\.$/);
+    assert.equal(server.edits, 0);
+    assert.equal(server.reads, 0);
+    // No retries waited for.
+    assert.equal(env.timers(), 0);
+    assert.deepEqual(env.errors, []);
+    // The marks still show what was saved.
+    assert.equal(source.saved.has('v-s0'), true);
+  });
+
+  it('gives up without retrying when the connection drops during a request', async () => {
+    const server = createServer(ids(3));
+    const env = load(server, { savedMarks: true, href: WATCH_PAGE, storage: cachedList([['s0', 'v-s0']]) });
+    server.onEdit = () => {
+      env.setOnline(false);
+      throw new TypeError('Failed to fetch');
+    };
+    await assert.rejects(env.actionRow().remove('v-s0'), /^Error: Not removed\. You're offline\.$/);
+    assert.equal(server.edits, 1);
+    assert.equal(env.timers(), 0);
+    assert.deepEqual(env.errors, []);
+  });
+
+  it('does not log a network error while online, and says to try again', async () => {
+    const server = createServer(ids(3));
+    const env = load(server, { savedMarks: true, href: WATCH_PAGE, storage: cachedList([['s0', 'v-s0']]) });
+    server.onEdit = () => {
+      throw new TypeError('Failed to fetch');
+    };
+    await assert.rejects(env.actionRow().save('v-new'), /^Error: Not saved\. Network error: Failed to fetch\. Try again\.$/);
+    assert.deepEqual(env.errors, []);
+  });
+
+  it('skips background reads of Watch later, and catches up once back online', async () => {
+    const server = createServer(ids(6));
+    const env = load(server, { savedMarks: true, online: false, storage: cachedList([['s0', 'v-s0']], 20 * MINUTE) });
+    await settle();
+    assert.equal(server.reads, 0);
+    assert.equal(env.api.watchLater.has('v-s0'), true);
+    env.setOnline(true);
+    await waitFor(() => env.api.watchLater.size() === 6);
+  });
+
+  it('gives a playlist opened offline its Remove buttons once back online', async () => {
+    const server = createServer(ids(6));
+    const env = load(server, { href: WL_PAGE, online: false });
+    await settle();
+    assert.equal(server.reads, 0);
+    assert.equal(env.rowViews.at(-1).removable, false);
+    env.setOnline(true);
+    await waitFor(() => env.rowViews.at(-1)?.removable === true);
+    await env.rowHandlers().onRemove({ playlistId: 'WL', videoId: 'v-s1' });
+    assert.deepEqual(server.order, ids(6).filter((id) => id !== 's1'));
+  });
+
+  it('pauses a run at once when the connection drops, and finishes on resume once back', async () => {
+    const server = createServer(ids(8));
+    const env = load(server);
+    server.onEdit = (count) => {
+      if (count !== 3) return undefined;
+      env.setOnline(false);
+      throw new TypeError('Failed to fetch');
+    };
+    const pending = env.api.run();
+    await waitFor(() => env.lastView().phase === 'paused');
+    assert.match(env.lastView().status, /^Paused at 2 \/ \d+\. You're offline$/);
+    assert.equal(server.edits, 3);
+    // Resuming while still offline pauses again without sending anything.
+    const reads = server.reads;
+    const shown = env.views.length;
+    env.handlers().onResume();
+    await waitFor(() => env.views.length > shown && env.lastView().phase === 'paused');
+    assert.equal(server.reads, reads);
+    assert.equal(server.edits, 3);
+    env.setOnline(true);
+    env.handlers().onResume();
+    const result = await pending;
+    assert.equal(result.status, 'done');
+    assert.deepEqual(server.order, targetIds(result));
+    assert.deepEqual(env.errors, []);
+  });
+
+  it('sends no ytAction edit while offline, since its loss would go unnoticed', async () => {
+    const server = createServer(ids(3));
+    const env = load(server, { config: { transport: 'ytAction' }, online: false });
+    const actions = [{ action: 'ACTION_MOVE_VIDEO_AFTER', setVideoId: 's2' }];
+    await assert.rejects(env.api.innertube.editPlaylist('WL', actions, { known: new Set(['s2']) }), /You're offline/);
+    assert.deepEqual(env.events, []);
   });
 });
 
