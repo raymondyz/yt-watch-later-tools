@@ -5,6 +5,7 @@
 // youtube.com's storage, shared by every tab, and kept per signed-in account.
 (function (root) {
   const ns = root.__wlTools;
+  if (ns.loaded) return; // A copy already runs in this page: see main.js.
   const { core, innertube: it } = ns;
   const IT = core.INNERTUBE;
 

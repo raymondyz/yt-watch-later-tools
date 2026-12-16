@@ -1,6 +1,6 @@
 # Watch Later Tools
 
-A Chrome extension (Manifest V3) that adds tools to YouTube's Watch Later and to playlists you own. It appears as a **Watch Later Tools** button in each playlist's header, right under YouTube's own buttons.
+A browser extension for Chrome and Firefox (Manifest V3) that adds tools to YouTube's Watch Later and to playlists you own. It appears as a **Watch Later Tools** button in each playlist's header, right under YouTube's own buttons.
 
 Tools so far:
 
@@ -13,9 +13,25 @@ Tools so far:
 
 ## Install
 
+Both browsers load the same files, straight from this repository's root folder, the one containing `manifest.json`.
+
+### Chrome
+
 1. Open `chrome://extensions` and turn on Developer mode.
-2. Click **Load unpacked** and select this repository's root folder, the one containing `manifest.json`.
+2. Click **Load unpacked** and select this repository's root folder.
 3. Reload any open YouTube tabs.
+
+### Firefox
+
+Firefox 142 or later.
+
+1. Open `about:debugging#/runtime/this-firefox`.
+2. Click **Load Temporary Add-on...** and select `manifest.json` in this repository's root folder.
+3. Reload any open YouTube tabs.
+
+Firefox removes a temporary add-on when it quits. To keep it, install a signed build: see [Packaging](#packaging-for-the-chrome-web-store-and-firefox-add-ons). Firefox asks for access to your data on www.youtube.com when the extension is installed. If that access is turned off later, under the extension's **Permissions** in `about:addons`, the extension does nothing until it's turned back on.
+
+Firefox for Android isn't supported: YouTube sends phones to m.youtube.com, which the extension doesn't cover.
 
 ## Use it
 
@@ -100,7 +116,7 @@ Run the automated tests:
 node --test test/
 ```
 
-`test/core.test.js` covers the pure logic. `test/flow.test.js` runs the real `innertube.js` and `main.js` against a simulated YouTube backend, covering retries, pause and resume, stop, verify and repair, restore, the panel's wiring, the row buttons' requests and Undo, and the list of saved videos behind the thumbnail marks. It also covers going offline, and the safety cases: several tabs, closed tabs, requests that never answer, repeated clicks and bad settings. One randomized test throws failures at runs and checks that no video is ever lost; run `CHAOS_SEEDS=1000 node --test test/` for a longer search. `ui.js`, `rows.js` and `actionrow.js` need a real page, so check them by hand: the button should appear under **Play all** in both the wide sidebar header and the narrow top header, each video should have the stacked move buttons and a trash button just left of its ⋮ menu, and the save button under a playing video should sit just after YouTube's ⋮, level with YouTube's buttons.
+`test/core.test.js` covers the pure logic. `test/flow.test.js` runs the real `innertube.js` and `main.js` against a simulated YouTube backend, covering retries, pause and resume, stop, verify and repair, restore, the panel's wiring, the row buttons' requests and Undo, and the list of saved videos behind the thumbnail marks. It also covers going offline, and the safety cases: several tabs, closed tabs, requests that never answer, repeated clicks and bad settings. One randomized test throws failures at runs and checks that no video is ever lost; run `CHAOS_SEEDS=1000 node --test test/` for a longer search. `ui.js`, `rows.js` and `actionrow.js` need a real page, so check them by hand, in Chrome and in Firefox: the button should appear under **Play all** in both the wide sidebar header and the narrow top header, each video should have the stacked move buttons and a trash button just left of its ⋮ menu, and the save button under a playing video should sit just after YouTube's ⋮, level with YouTube's buttons.
 
 After changing anything that talks to YouTube, repeat these manual tests, signed in, on a throwaway playlist of about 10 videos before using Watch Later:
 
@@ -112,13 +128,20 @@ After changing anything that talks to YouTube, repeat these manual tests, signed
 6. **Move to top and bottom.** Click move to top on the fifth video: it should jump to the top. Click move to bottom on the sixth: it should leave the page. Reload: the fifth should be first and the sixth last. With `debug` on, a line saying YouTube refused a one-step move to the bottom means the slower fallback is in use.
 7. **Save button under a video.** Play a video that's in Watch later, but not at its end. Click the purple button after the ⋮ under the video: it should turn pale. In another tab, Watch later should no longer have the video. Click the button again, and reload that tab: the video should be back in its old place.
 
-## Packaging for the Chrome Web Store
+## Packaging for the Chrome Web Store and Firefox Add-ons
 
 ```sh
 scripts/pack.sh
 ```
 
-This runs the tests, then builds `watch-later-tools-<version>.zip` with only `manifest.json`, `src/` and `icons/`. Upload that zip in the [Chrome Developer Dashboard](https://chrome.google.com/webstore/devconsole). For an update, raise `version` in `manifest.json` first: the store refuses a version it already has.
+This runs the tests, then builds `watch-later-tools-<version>.zip` with only `manifest.json`, `src/` and `icons/`. The same zip goes to both stores. If Mozilla's `web-ext` tool is installed (`npm install --global web-ext`), the script also checks the zip the way Firefox Add-ons will, and doesn't keep it if there's any error or warning.
+
+- **Chrome:** upload the zip in the [Chrome Developer Dashboard](https://chrome.google.com/webstore/devconsole).
+- **Firefox:** upload the zip in the [Firefox Add-ons Developer Hub](https://addons.mozilla.org/developers/). Choose **On this site** to list it publicly, or **On your own** for a signed `.xpi` that only you install, by opening the file in Firefox. Firefox keeps only signed add-ons after it quits, so the `.xpi` is how to keep the extension installed for yourself.
+
+For an update, raise `version` in `manifest.json` first: both stores refuse a version they already have.
+
+One manifest serves both browsers. Each ignores the other's settings: Chrome ignores `browser_specific_settings`, and Firefox ignores `minimum_chrome_version`. Keep `browser_specific_settings.gecko.id` as it is. Firefox Add-ons uses it to know which add-on an upload belongs to, so changing it after the first upload makes a different add-on.
 
 The icons are drawn by `scripts/make-icons.js`, to match the purple clock mark in `src/indicator.js`. After changing the look, run `node scripts/make-icons.js` and commit the new PNGs.
 
@@ -164,6 +187,10 @@ Checked on 2026-11-06 against client version `2.20261030.02.00`, without signing
 | Move to bottom | **Not yet confirmed** | YouTube's web client has no request for it. The button first sends `ACTION_MOVE_VIDEO_BEFORE` with no successor named, which is how YouTube Music's client moves a video to the end. If YouTube refuses that, it reads the whole playlist and moves the video after the last one, and keeps doing that until the page reloads. Both paths pass in Chromium against a mock. |
 | Remove and add actions | Confirmed in client code | `ACTION_REMOVE_VIDEO` with `setVideoId`, and `ACTION_ADD_VIDEO` with `addedVideoId`. An add's answer names the new entry in `playlistEditResults[].playlistEditVideoAddedResultData`. |
 | Remove button and Undo | Confirmed in Chromium, **not yet signed in** | Driven on a live public playlist page and its watch page with the playlist requests answered by a mock, on 2026-11-07: placement and centering on the ⋮ in both window widths, the watch page panel (`ytd-playlist-panel-video-renderer`, shown on hover), one request per click, undo back to the same place, failure messages, dark theme. Signed out, YouTube draws playlist page rows as `yt-lockup-view-model`. Your own playlists may still use `ytd-playlist-video-renderer`, which is supported but has only been checked in code. |
+| Firefox | Confirmed in Firefox 162, **not yet signed in** | Loaded as a temporary add-on on live youtube.com, with Watch later and the playlist requests answered by a mock, on 2026-12-16. The marks, the save buttons on thumbnails and under a video, the header panel, and the row buttons with a removal all worked with no errors. `web-ext lint` passes with no errors or warnings. |
+| Firefox: styles and the theme | Confirmed in Firefox 162 and Chromium 149 | Firefox doesn't support `:host-context()`, which hid the Remove button in the panel beside a playing video and kept the button under a video light in the dark theme. Both now take a class or attribute set by script instead. Checked on 2026-12-16: the panel's Remove button shows on hover and hides again, and the button follows the dark theme, in both browsers. |
+| Firefox: running in open tabs | Confirmed in Firefox 162 | Firefox runs the extension's files again in YouTube tabs that are already open when it's installed, updated or turned back on, which used to give those tabs a second copy, with two header buttons. A later copy now does nothing. On 2026-12-16, after a reinstall, an open playlist page still had one header button, one panel and the same marks, and the copy already running kept working. |
+| Shared manifest in Chrome | Confirmed in Chromium 149 | `chrome://extensions` shows no warnings for `browser_specific_settings`, on 2026-12-16. |
 | Batched moves | Confirmed by a signed-in test | Batches of 50 were applied in order on 2026-11-07, about 100 times faster than one move per request. YouTube's own client also sends its queued moves in one request. |
 
 ## Updating for YouTube changes
@@ -220,8 +247,8 @@ A run started from the console still opens the panel, and asks its question ther
 - **Keep the tab open until a run finishes.** It can be in the background.
 - **Hidden and unavailable videos are not moved.** YouTube's count includes deleted and private videos but doesn't list them, so the question before a shuffle says how many will stay where they are.
 - **Offline, nothing is sent.** With no connection, as on a plane, the save and Remove buttons say "You're offline" at once, a run pauses until you press Resume, and the marks on thumbnails keep showing your last known Watch later. Once you're back online, the extension reads Watch later again, and a playlist opened offline gets its Remove buttons.
-- **Console output is quiet by default.** Only real failures are logged, so Chrome's extension Errors page stays meaningful. Set `debug` to see progress, and how long reading, moving and checking each took.
+- **Console output is quiet by default.** Only real failures are logged, so Chrome's extension Errors page stays meaningful. Set `debug` to see progress, and how long reading, moving and checking each took. Every line the extension logs starts with `[wlt]`. In Firefox that prefix is the way to spot them, because Firefox's console names the extension's code `<anonymous code>` instead of its files.
 - **Reading takes about a third of a second per 100 videos.** YouTube serves 100 videos per page, and each page's link comes from the page before, so pages are read one after another.
 - **You can browse elsewhere on YouTube during a run.** The panel stays visible and keeps going.
-- **Backups live only in this browser,** in youtube.com's `localStorage`. Clearing YouTube's site data deletes them.
+- **Backups live only in this browser,** in youtube.com's `localStorage`, so Chrome and Firefox each keep their own. Clearing YouTube's site data deletes them.
 - **Restore does not create a new backup,** so repeated restores keep returning to the same order. After two shuffles, the newest backup is the first shuffled order: restore an older one to get further back.

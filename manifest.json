@@ -1,9 +1,18 @@
 {
   "manifest_version": 3,
   "name": "Watch Later Tools",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Tools for YouTube Watch Later and your playlists: permanent shuffle with backups, one-click move and remove, and saved-video marks.",
   "minimum_chrome_version": "111",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "watch-later-tools@raymondz.dev",
+      "strict_min_version": "142.0",
+      "data_collection_permissions": {
+        "required": ["none"]
+      }
+    }
+  },
   "icons": {
     "16": "icons/16.png",
     "48": "icons/48.png",

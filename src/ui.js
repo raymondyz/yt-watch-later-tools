@@ -7,6 +7,7 @@
 // and lives in shadow roots so YouTube's styles and ours never mix.
 (function (root) {
   const ns = root.__wlTools;
+  if (ns.loaded) return; // A copy already runs in this page: see main.js.
 
   // YouTube's own element names, kept here so a redesign is a one-place fix.
   // The button goes on its own line after the first visible match.

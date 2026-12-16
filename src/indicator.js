@@ -6,7 +6,8 @@
 // decide where they appear, and add or remove what this file makes.
 (function (root) {
   const ns = root.__wlTools;
-  const { el, icon, createSheet, adoptStyles } = ns.ui.kit;
+  if (ns.loaded) return; // A copy already runs in this page: see main.js.
+  const { el, icon, createSheet, adoptStyles, currentTheme } = ns.ui.kit;
 
   const BRAND = 'Watch Later Tools';
   const PURPLE = '#5b3df5';
@@ -140,7 +141,7 @@
       cursor: pointer;
       translate: 0 var(--wlt-shift, 0px);
     }
-    :host-context(html[dark]) button {
+    :host([data-theme='dark']) button {
       --soft: #2f2a4a;
       --soft-hover: #3b3460;
       --accent: #a594ff;
@@ -232,9 +233,22 @@
 
   // A new button for the row under a playing video. `onPress` runs when it
   // is clicked. Its clicks stop at it, so YouTube's row never sees them.
+  // There is one per page: it follows YouTube's theme for as long as the page
+  // is open.
   function createRowButton(onPress) {
     const { host, shadow } = shadowHost('wlt-row-save-button', ROW_BUTTON_STYLES);
     host.addEventListener('click', (event) => event.stopPropagation());
+    // The theme is an attribute on YouTube's <html>, outside the shadow root.
+    // Firefox has no :host-context() for the styles to see it with, so the
+    // host carries a copy.
+    const followTheme = () => {
+      host.dataset.theme = currentTheme();
+    };
+    followTheme();
+    new MutationObserver(followTheme).observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['dark']
+    });
     return stateButton(host, shadow, onPress);
   }
 

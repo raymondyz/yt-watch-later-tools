@@ -11,6 +11,7 @@
 // indicator.js; main.js hands in that and everything else it uses.
 (function (root) {
   const ns = root.__wlTools;
+  if (ns.loaded) return; // A copy already runs in this page: see main.js.
   // While the button shows, how often to check that it is still in the right
   // place: YouTube starts its preview without the pointer moving.
   const RECHECK_MS = 250;

@@ -365,7 +365,8 @@
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;
-  } else {
+  } else if (!root.__wlTools?.loaded) {
+    // `loaded` means a copy already runs in this page: see main.js.
     root.__wlTools = root.__wlTools || {};
     root.__wlTools.core = api;
   }

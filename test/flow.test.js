@@ -230,9 +230,9 @@ function load(server, options = {}) {
   const context = vm.createContext(sandbox);
   // Makes every Date.now() in the page return the same moment.
   if (frozenClock !== undefined) vm.runInContext(`Date.now = () => ${frozenClock};`, context);
-  for (const file of ['core.js', 'innertube.js', ...(savedMarks ? ['watchlater.js'] : [])]) {
-    vm.runInContext(fs.readFileSync(path.join(SRC, file), 'utf8'), context);
-  }
+  const runFile = (file) => vm.runInContext(fs.readFileSync(path.join(SRC, file), 'utf8'), context);
+  const files = ['core.js', 'innertube.js', ...(savedMarks ? ['watchlater.js'] : [])];
+  for (const file of files) runFile(file);
   // Stands in for ui.js and records everything main.js asks it to show.
   sandbox.__wlTools.ui = {
     mount(handlers) {
@@ -256,9 +256,16 @@ function load(server, options = {}) {
       sandbox.__wlTools.actionRow.source = source;
     }
   };
-  vm.runInContext(fs.readFileSync(path.join(SRC, 'main.js'), 'utf8'), context);
+  runFile('main.js');
   return {
     api: sandbox.__wlTools,
+    // Runs every file again in the same page, as Firefox does in open tabs
+    // when the extension is installed, updated or turned back on.
+    reinject() {
+      for (const file of [...files, 'main.js']) runFile(file);
+    },
+    pageFetchFunction: () => sandbox.fetch,
+    documentListenerCount: (type) => documentListeners.get(type)?.length ?? 0,
     views,
     events,
     warnings,
@@ -1111,6 +1118,36 @@ function seededRand(seed) {
     return state % maxExclusive;
   };
 }
+
+describe('loading twice', () => {
+  // Firefox runs the files again in YouTube tabs that are already open when
+  // the extension is installed, updated or turned back on.
+  it('leaves the copy already running alone', async () => {
+    const server = createServer(ids(6));
+    const page = load(server, { savedMarks: true });
+    const { api } = page;
+    const before = {
+      core: api.core,
+      innertube: api.innertube,
+      watchLater: api.watchLater,
+      run: api.run,
+      handlers: page.handlers(),
+      fetch: page.pageFetchFunction(),
+      navigateListeners: page.documentListenerCount('yt-navigate-finish')
+    };
+    page.reinject();
+    assert.equal(api.core, before.core);
+    assert.equal(api.innertube, before.innertube);
+    assert.equal(api.watchLater, before.watchLater);
+    assert.equal(api.run, before.run);
+    assert.equal(page.handlers(), before.handlers);
+    assert.equal(page.pageFetchFunction(), before.fetch);
+    assert.equal(page.documentListenerCount('yt-navigate-finish'), before.navigateListeners);
+    // The copy already running still works.
+    assert.equal((await api.run()).status, 'done');
+    assert.deepEqual(sorted(server.order), sorted(ids(6)));
+  });
+});
 
 describe('remove button', () => {
   const MY_LIST = 'https://www.youtube.com/playlist?list=PLmine';

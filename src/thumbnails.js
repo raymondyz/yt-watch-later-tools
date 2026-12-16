@@ -3,6 +3,7 @@
 // appears on hover (quicksave.js).
 (function (root) {
   const ns = root.__wlTools;
+  if (ns.loaded) return; // A copy already runs in this page: see main.js.
   const { core } = ns;
 
   // YouTube's own element names, kept here so a redesign is a one-place fix.

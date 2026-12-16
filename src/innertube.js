@@ -1,6 +1,7 @@
 // YouTube access: page config, auth header, and request wrappers.
 (function (root) {
   const ns = root.__wlTools;
+  if (ns.loaded) return; // A copy already runs in this page: see main.js.
   const { core } = ns;
   const IT = core.INNERTUBE;
 
@@ -117,7 +118,7 @@
     return err instanceof EditRejectedError || (err instanceof HttpError && err.status === 400);
   }
 
-  // No delay means no timer at all: Chrome throttles timers in background tabs.
+  // No delay means no timer at all: browsers throttle timers in background tabs.
   function sleep(ms, signal) {
     if (ms <= 0) return Promise.resolve();
     return new Promise((resolve) => {

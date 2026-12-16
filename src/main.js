@@ -17,6 +17,13 @@
 //   closed tab or a crash is reported the next time the playlist is opened.
 (function (root) {
   const ns = root.__wlTools;
+  // Firefox runs the extension's files again in YouTube tabs that are already
+  // open when the extension is installed, updated or turned back on. Chrome
+  // waits for the next page load. The copy already running can't be stopped,
+  // so a later copy does nothing: once `loaded` is set, every file returns at
+  // once. The new version takes over when the page reloads, as in Chrome.
+  if (ns.loaded) return;
+  ns.loaded = true;
   const { core, innertube: it } = ns;
   const { CONFIG } = it;
 

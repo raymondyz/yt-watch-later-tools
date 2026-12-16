@@ -16,6 +16,7 @@
 // indicator.js; main.js hands in that and everything else it uses.
 (function (root) {
   const ns = root.__wlTools;
+  if (ns.loaded) return; // A copy already runs in this page: see main.js.
 
   // YouTube's own element names, kept here so a redesign is a one-place fix.
   // The button goes in `row`, right after `buttons`, which holds YouTube's

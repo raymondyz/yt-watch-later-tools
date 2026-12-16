@@ -13,6 +13,7 @@
 // holds is read from its link on every check.
 (function (root) {
   const ns = root.__wlTools;
+  if (ns.loaded) return; // A copy already runs in this page: see main.js.
   const { el, icon, createSheet, adoptStyles, currentTheme, BASE_STYLES, EXTENSION_ICON, TOOLTIP } = ns.ui.kit;
 
   // YouTube's own element names, kept here so a redesign is a one-place fix.
@@ -84,12 +85,10 @@
   // 'away' is a video moved to a bottom that isn't on the page yet.
   const HIDDEN = new Set([...BAR, 'away']);
 
-  const HOVER_ROWS = YOUTUBE_ROWS.filter((kind) => kind.onHover).map((kind) => `:host-context(${kind.row}:hover) .act`);
-
   const STYLES = `
     :host { all: initial; display: flex; flex: none; align-self: flex-start; }
     :host(.wlt-on-hover[data-status='ready']) .act { opacity: 0; }
-    ${[...HOVER_ROWS, '.act:focus-visible'].join(', ')} { opacity: 1 !important; }
+    :host(.wlt-row-hovered) .act, .act:focus-visible { opacity: 1 !important; }
     :host(.wlt-row-bar) { display: block; align-self: auto; margin: 4px 0; }
     ${BASE_STYLES}
     .wlt { display: flex; align-items: center; }
@@ -167,9 +166,19 @@
     if (moves.length > 0) wrap.append(el('div', { class: 'stack' }, moves));
     wrap.append(remove);
     shadow.append(wrap);
-    if (state.kind.onHover) host.classList.add('wlt-on-hover');
+    const listening = new AbortController();
+    if (state.kind.onHover) {
+      host.classList.add('wlt-on-hover');
+      // The buttons show while the pointer is over the row. The row is
+      // outside the shadow root, and Firefox has no :host-context() for the
+      // styles to see it with, so a class on the host says so.
+      const hovered = (on) => () => host.classList.toggle('wlt-row-hovered', on);
+      state.row.addEventListener('pointerenter', hovered(true), { signal: listening.signal });
+      state.row.addEventListener('pointerleave', hovered(false), { signal: listening.signal });
+      hovered(state.row.matches(':hover'))();
+    }
     host.addEventListener('click', (event) => event.stopPropagation());
-    return { host, wrap, msg, buttons: [...moves, remove], remove };
+    return { host, wrap, msg, buttons: [...moves, remove], remove, stopListening: () => listening.abort() };
   }
 
   function buildBar(state) {
@@ -455,6 +464,7 @@
   // Takes the extension's elements back out and shows the row again.
   function release(state) {
     tracked.delete(state.row);
+    state.tools.stopListening();
     state.tools.host.remove();
     state.bar?.host.remove();
     setStyle(state.row, 'display', state.saved.display);

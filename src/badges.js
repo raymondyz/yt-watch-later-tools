@@ -8,6 +8,7 @@
 // which videos are saved from watchlater.js; main.js hands them in.
 (function (root) {
   const ns = root.__wlTools;
+  if (ns.loaded) return; // A copy already runs in this page: see main.js.
   const SCAN_EVERY_MS = 500;
 
   // { saved, thumbnails, createMark, skipList }, from mount().
