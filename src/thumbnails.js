@@ -74,9 +74,31 @@
     return null;
   }
 
-  function hasOwnSaveButton(thumbnail) {
-    return thumbnail.querySelector(OWN_SAVE_BUTTON) !== null;
+  // Whether nothing covers an element and it isn't see-through, so it can be
+  // seen and pressed. Hidden elements are never what the point hits.
+  function onTop(element) {
+    // The second spelling is for browsers before Chrome 121.
+    if (!element.checkVisibility({ opacityProperty: true, checkOpacity: true })) return false;
+    const box = element.getBoundingClientRect();
+    if (box.width === 0 || box.height === 0) return false;
+    return element.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
   }
 
-  ns.thumbnails = { all, videoOf, at, hasOwnSaveButton };
+  // Whether YouTube's own Watch later button can be seen on a thumbnail right
+  // now. Being there isn't enough: YouTube adds it the first time the pointer
+  // rests on a thumbnail and afterwards only hides it, and a preview playing
+  // over the thumbnail covers it.
+  function showsOwnSaveButton(thumbnail) {
+    for (const own of thumbnail.querySelectorAll(OWN_SAVE_BUTTON)) {
+      // The newer kind is a box the size of the thumbnail with the buttons in
+      // its corner; the older kind is the button itself.
+      const buttons = own.querySelectorAll('button');
+      for (const button of buttons.length ? buttons : [own]) {
+        if (onTop(button)) return true;
+      }
+    }
+    return false;
+  }
+
+  ns.thumbnails = { all, videoOf, at, showsOwnSaveButton };
 })(globalThis);

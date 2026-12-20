@@ -12,8 +12,9 @@
 (function (root) {
   const ns = root.__wlTools;
   if (ns.loaded) return; // A copy already runs in this page: see main.js.
-  // While the button shows, how often to check that it is still in the right
-  // place: YouTube starts its preview without the pointer moving.
+  // While the pointer is on a video, how often to check again: YouTube starts
+  // its preview, and shows or covers its own button, without the pointer
+  // moving.
   const RECHECK_MS = 250;
 
   // { saved, thumbnails, createButton, canSave, save, remove, skipList }, from mount().
@@ -33,8 +34,6 @@
     // A finished save's check mark or error only lasts while it is pointed at.
     if (current && outcomes.get(current)?.state !== 'busy') outcomes.delete(current);
     current = null;
-    clearInterval(timer);
-    timer = null;
   }
 
   function show(surface, videoId) {
@@ -46,16 +45,21 @@
     const outcome = outcomes.get(videoId) ?? idle;
     button.show(outcome.state, outcome.message);
     if (button.host.parentNode !== surface) surface.append(button.host);
-    timer ??= setInterval(update, RECHECK_MS);
   }
 
   function update() {
     frame = 0;
     const hit = pointer && source.canSave() ? source.thumbnails.at(pointer.x, pointer.y) : null;
     const videoId = hit ? source.thumbnails.videoOf(hit.thumbnail, source.skipList) : null;
-    const shown = videoId !== null && !source.thumbnails.hasOwnSaveButton(hit.thumbnail);
+    const shown = videoId !== null && !source.thumbnails.showsOwnSaveButton(hit.thumbnail);
     if (shown) show(hit.surface, videoId);
     else hide();
+    if (videoId === null) {
+      clearInterval(timer);
+      timer = null;
+    } else {
+      timer ??= setInterval(update, RECHECK_MS);
+    }
   }
 
   function schedule() {
